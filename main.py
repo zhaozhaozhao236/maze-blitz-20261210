@@ -6,10 +6,10 @@ the fewest 4-directional steps from S to E, or -1 if unreachable.
 
 Each maze becomes one flat bytearray padded with a wall border, so a step
 is a single index offset (+-1, +-width) with no bounds checks and no row
-wrap-around.  Breadth-first search expands layer by layer over a plain
-list used as a queue, marking visited cells as walls in place, and stops
-the moment E is reached.  With two path arguments it reads/writes those
-instead, for local testing.
+wrap-around.  Bidirectional breadth-first search expands the smaller
+frontier layer by layer, marking visited cells in place, and stops the
+moment the two searches meet.  With two path arguments it reads/writes
+those instead, for local testing.
 """
 
 import os
@@ -18,6 +18,8 @@ import sys
 WALL = 35  # '#'
 START = 83  # 'S'
 EXIT = 69  # 'E'
+FROM_START = 1
+FROM_GOAL = 2
 
 
 def solve_maze(rows, cols):
@@ -30,21 +32,40 @@ def solve_maze(rows, cols):
     grid += b"#" * width
     start = grid.index(START)
     goal = grid.index(EXIT)
-    grid[start] = WALL
-    queue = [start]
-    head = 0
-    steps = 0
-    while head < len(queue):
-        steps += 1
-        for _ in range(len(queue) - head):
-            cell = queue[head]
-            head += 1
-            for nxt in (cell - 1, cell + 1, cell - width, cell + width):
-                if nxt == goal:
-                    return steps
-                if grid[nxt] != WALL:
-                    grid[nxt] = WALL
-                    queue.append(nxt)
+    if start == goal:
+        return 0
+    # Bidirectional BFS: expand whichever frontier is smaller.  Cells are
+    # marked in place (FROM_START / FROM_GOAL, distinct from WALL);
+    # meeting the other side's mark closes a shortest path.
+    grid[start] = FROM_START
+    grid[goal] = FROM_GOAL
+    front_a, front_b = [start], [goal]
+    depth_a = depth_b = 0
+    while front_a and front_b:
+        if len(front_a) <= len(front_b):
+            depth_a += 1
+            nxt_front = []
+            for cell in front_a:
+                for nxt in (cell - 1, cell + 1, cell - width, cell + width):
+                    mark = grid[nxt]
+                    if mark == FROM_GOAL:
+                        return depth_a + depth_b
+                    if mark != WALL and mark != FROM_START:
+                        grid[nxt] = FROM_START
+                        nxt_front.append(nxt)
+            front_a = nxt_front
+        else:
+            depth_b += 1
+            nxt_front = []
+            for cell in front_b:
+                for nxt in (cell - 1, cell + 1, cell - width, cell + width):
+                    mark = grid[nxt]
+                    if mark == FROM_START:
+                        return depth_a + depth_b
+                    if mark != WALL and mark != FROM_GOAL:
+                        grid[nxt] = FROM_GOAL
+                        nxt_front.append(nxt)
+            front_b = nxt_front
     return -1
 
 
